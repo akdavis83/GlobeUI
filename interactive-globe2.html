@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive 3D Globe - Enhanced</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0a0f;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        /* Fixed globe container */
+        #globe-fixed {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: 1;
+            pointer-events: all;
+        }
+
+        #globe-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 600px;
+            height: 600px;
+        }
+
+        canvas {
+            display: block;
+            border-radius: 50%;
+            cursor: grab;
+        }
+
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        /* Scroll content */
+        .scroll-content {
+            position: relative;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .section {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem;
+            pointer-events: none;
+        }
+
+        .section-content {
+            max-width: 500px;
+            pointer-events: auto;
+            opacity: 0;
+            transform: translateY(50px);
+        }
+
+        .section-left {
+            margin-right: auto;
+            text-align: left;
+        }
+
+        .section-right {
+            margin-left: auto;
+            text-align: right;
+        }
+
+        .section-center {
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 3.5rem;
+            font-weight: 300;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            margin-bottom: 1rem;
+            background: linear-gradient(90deg, #4fc3f7, #81c784, #4fc3f7);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        h2 {
+            font-size: 2rem;
+            font-weight: 300;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            margin-bottom: 1.5rem;
+            color: #4fc3f7;
+        }
+
+        p {
+            font-size: 1rem;
+            line-height: 1.8;
+            color: #9ca3af;
+            margin-bottom: 1.5rem;
+        }
+
+        .highlight {
+            color: #81c784;
+            font-weight: 500;
+        }
+
+        /* Stats grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .stat-card {
+            background: rgba(79, 195, 247, 0.05);
+            border: 1px solid rgba(79, 195, 247, 0.2);
+            border-radius: 12px;
+            padding: 1.5rem;
+            backdrop-filter: blur(10px);
+            transform: scale(0.9);
+            opacity: 0;
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #4fc3f7;
+            display: block;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #6b7280;
+            margin-top: 0.5rem;
+            display: block;
+        }
+
+        /* Location markers info */
+        .location-list {
+            list-style: none;
+            margin-top: 2rem;
+        }
+
+        .location-item {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 1rem 0;
+            border-bottom: 1px solid rgba(79, 195, 247, 0.1);
+            transform: translateX(-30px);
+            opacity: 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .location-item:hover {
+            border-bottom-color: rgba(79, 195, 247, 0.4);
+            transform: translateX(-20px);
+        }
+
+        .location-item:last-child {
+            border-bottom: none;
+        }
+
+        .location-dot {
+            width: 12px;
+            height: 12px;
+            background: #ff4444;
+            border-radius: 50%;
+            box-shadow: 0 0 15px rgba(255, 68, 68, 0.6);
+            flex-shrink: 0;
+        }
+
+        .location-info {
+            flex: 1;
+        }
+
+        .location-name {
+            font-size: 0.9rem;
+            color: #ffffff;
+            font-weight: 500;
+        }
+
+        .location-coords {
+            font-size: 0.75rem;
+            color: #6b7280;
+        }
+
+        /* Progress indicator */
+        .scroll-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #4fc3f7, #81c784);
+            z-index: 100;
+            width: 0%;
+        }
+
+        /* Navigation dots */
+        .nav-dots {
+            position: fixed;
+            right: 2rem;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .nav-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            pointer-events: auto;
+        }
+
+        .nav-dot.active {
+            background: #4fc3f7;
+            border-color: #4fc3f7;
+            box-shadow: 0 0 15px rgba(79, 195, 247, 0.5);
+        }
+
+        .nav-dot:hover {
+            border-color: #4fc3f7;
+        }
+
+        /* Controls */
+        .controls {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 1rem;
+            z-index: 100;
+            pointer-events: auto;
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            font-size: 0.75rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            border: 1px solid rgba(79, 195, 247, 0.3);
+            background: rgba(79, 195, 247, 0.05);
+            color: #4fc3f7;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 4px;
+        }
+
+        .btn:hover {
+            background: rgba(79, 195, 247, 0.15);
+            border-color: rgba(79, 195, 247, 0.6);
+            box-shadow: 0 0 20px rgba(79, 195, 247, 0.3);
+            transform: translateY(-2px);
+        }
+
+        /* Info panel */
+        .info-panel {
+            position: fixed;
+            bottom: 2rem;
+            left: 2rem;
+            padding: 1rem 1.5rem;
+            background: rgba(10, 10, 15, 0.8);
+            border: 1px solid rgba(79, 195, 247, 0.2);
+            border-radius: 8px;
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            transition: opacity 0.3s ease;
+        }
+
+        .info-panel.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .info-panel h3 {
+            font-size: 0.7rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #6b7280;
+            margin-bottom: 0.5rem;
+        }
+
+        .info-panel p {
+            font-size: 0.85rem;
+            color: #9ca3af;
+            line-height: 1.6;
+            margin: 0;
+        }
+
+        /* Stars background */
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .star {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            animation: twinkle 3s ease-in-out infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+
+        /* Scroll indicator */
+        .scroll-indicator {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            z-index: 100;
+            opacity: 1;
+            transition: opacity 0.5s ease;
+        }
+
+        .scroll-indicator.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .scroll-text {
+            font-size: 0.7rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #6b7280;
+        }
+
+        .scroll-arrow {
+            width: 20px;
+            height: 30px;
+            border: 2px solid rgba(79, 195, 247, 0.3);
+            border-radius: 10px;
+            position: relative;
+        }
+
+        .scroll-arrow::before {
+            content: '';
+            position: absolute;
+            top: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            height: 8px;
+            background: #4fc3f7;
+            border-radius: 2px;
+            animation: scrollDown 1.5s ease-in-out infinite;
+        }
+
+        @keyframes scrollDown {
+            0% { opacity: 1; top: 6px; }
+            100% { opacity: 0; top: 16px; }
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #0a0a0f;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            transition: opacity 0.5s ease;
+        }
+
+        .loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(79, 195, 247, 0.2);
+            border-top-color: #4fc3f7;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            margin-top: 1.5rem;
+            font-size: 0.85rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #6b7280;
+        }
+
+        /* Location Detail Panel */
+        .location-panel {
+            position: fixed;
+            top: 50%;
+            right: -500px;
+            transform: translateY(-50%);
+            width: 450px;
+            max-height: 80vh;
+            overflow-y: auto;
+            background: rgba(10, 10, 15, 0.95);
+            border: 1px solid rgba(79, 195, 247, 0.3);
+            border-radius: 16px;
+            backdrop-filter: blur(20px);
+            padding: 2rem;
+            z-index: 200;
+            transition: right 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 
+                0 0 60px rgba(79, 195, 247, 0.2),
+                inset 0 0 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .location-panel.active {
+            right: 2rem;
+        }
+
+        .location-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid rgba(79, 195, 247, 0.2);
+        }
+
+        .location-panel-title {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .location-panel-dot {
+            width: 16px;
+            height: 16px;
+            background: #ff4444;
+            border-radius: 50%;
+            box-shadow: 0 0 20px rgba(255, 68, 68, 0.8);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 68, 68, 0.8); }
+            50% { box-shadow: 0 0 30px rgba(255, 68, 68, 1); }
+        }
+
+        .location-panel-name {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #ffffff;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .location-panel-close {
+            width: 36px;
+            height: 36px;
+            border: 1px solid rgba(79, 195, 247, 0.3);
+            background: transparent;
+            border-radius: 50%;
+            color: #4fc3f7;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            font-size: 1.2rem;
+        }
+
+        .location-panel-close:hover {
+            background: rgba(79, 195, 247, 0.1);
+            border-color: rgba(79, 195, 247, 0.6);
+            transform: rotate(90deg);
+        }
+
+        .location-panel-coords {
+            font-size: 0.85rem;
+            color: #6b7280;
+            margin-bottom: 1.5rem;
+            font-family: 'Courier New', monospace;
+        }
+
+        .location-panel-section {
+            margin-bottom: 1.5rem;
+        }
+
+        .location-panel-section-title {
+            font-size: 0.75rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #4fc3f7;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .location-panel-section-title::before {
+            content: '';
+            width: 3px;
+            height: 12px;
+            background: linear-gradient(180deg, #4fc3f7, #81c784);
+            border-radius: 2px;
+        }
+
+        .location-panel-content {
+            color: #9ca3af;
+            line-height: 1.8;
+            font-size: 0.9rem;
+        }
+
+        .location-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .location-stat {
+            background: rgba(79, 195, 247, 0.05);
+            border: 1px solid rgba(79, 195, 247, 0.1);
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+        }
+
+        .location-stat-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #4fc3f7;
+            display: block;
+        }
+
+        .location-stat-label {
+            font-size: 0.7rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #6b7280;
+            margin-top: 0.25rem;
+            display: block;
+        }
+
+        .location-image {
+            width: 100%;
+            height: 200px;
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 1.5rem;
+            position: relative;
+        }
+
+        .location-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.5s ease;
+        }
+
+        .location-image:hover img {
+            transform: scale(1.1);
+        }
+
+        .location-image-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding: 1rem;
+            background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+        }
+
+        .location-image-caption {
+            font-size: 0.8rem;
+            color: #ffffff;
+        }
+
+        /* Zoom indicator */
+        .zoom-indicator {
+            position: fixed;
+            top: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 15, 0.9);
+            border: 1px solid rgba(79, 195, 247, 0.3);
+            border-radius: 8px;
+            padding: 0.75rem 1.5rem;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .zoom-indicator.visible {
+            opacity: 1;
+        }
+
+        .zoom-indicator-text {
+            font-size: 0.75rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #4fc3f7;
+        }
+
+        .zoom-indicator-close {
+            width: 24px;
+            height: 24px;
+            border: 1px solid rgba(79, 195, 247, 0.3);
+            background: transparent;
+            border-radius: 50%;
+            color: #4fc3f7;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+        }
+
+        .zoom-indicator-close:hover {
+            background: rgba(79, 195, 247, 0.1);
+        }
+
+        /* Marker hover tooltip */
+        .marker-tooltip {
+            position: fixed;
+            padding: 0.5rem 1rem;
+            background: rgba(10, 10, 15, 0.95);
+            border: 1px solid rgba(79, 195, 247, 0.3);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            color: #ffffff;
+            pointer-events: none;
+            z-index: 300;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .marker-tooltip.visible {
+            opacity: 1;
+        }
+
+        /* Zoom Box Styles */
+        .zoom-box {
+            background: rgba(79, 195, 247, 0.05);
+            border: 1px solid rgba(79, 195, 247, 0.2);
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin: 2rem auto;
+            max-width: 500px;
+            backdrop-filter: blur(10px);
+            opacity: 0;
+            transform: translateY(30px);
+        }
+
+        .zoom-box-title {
+            font-size: 0.85rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #4fc3f7;
+            text-align: center;
+            margin-bottom: 1.25rem;
+        }
+
+        .zoom-box-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+        }
+
+        .zoom-city-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 1rem 0.5rem;
+            background: rgba(10, 10, 15, 0.6);
+            border: 1px solid rgba(79, 195, 247, 0.2);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+        }
+
+        .zoom-city-btn:hover {
+            background: rgba(79, 195, 247, 0.1);
+            border-color: rgba(79, 195, 247, 0.5);
+            transform: translateY(-4px);
+            box-shadow: 0 10px 30px rgba(79, 195, 247, 0.2);
+        }
+
+        .zoom-city-dot {
+            width: 14px;
+            height: 14px;
+            background: #ff4444;
+            border-radius: 50%;
+            box-shadow: 0 0 15px rgba(255, 68, 68, 0.6);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        .zoom-city-name {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            white-space: nowrap;
+        }
+
+        .zoom-city-country {
+            font-size: 0.65rem;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        @media (max-width: 600px) {
+            .zoom-box-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loading-overlay">
+        <div class="loader"></div>
+        <div class="loading-text">Loading Earth Data...</div>
+    </div>
+
+    <div class="stars" id="stars"></div>
+    
+    <!-- Fixed globe background -->
+    <div id="globe-fixed">
+        <div id="globe-container"></div>
+    </div>
+
+    <!-- Scroll progress bar -->
+    <div class="scroll-progress" id="scroll-progress"></div>
+
+    <!-- Navigation dots -->
+    <div class="nav-dots" id="nav-dots"></div>
+
+    <!-- Zoom indicator -->
+    <div class="zoom-indicator" id="zoom-indicator">
+        <span class="zoom-indicator-text">Location View</span>
+        <button class="zoom-indicator-close" onclick="exitLocationView()">×</button>
+    </div>
+
+    <!-- Location detail panel -->
+    <div class="location-panel" id="location-panel">
+        <div class="location-panel-header">
+            <div class="location-panel-title">
+                <div class="location-panel-dot"></div>
+                <span class="location-panel-name" id="panel-name">Location</span>
+            </div>
+            <button class="location-panel-close" onclick="closeLocationPanel()">×</button>
+        </div>
+        <div class="location-panel-coords" id="panel-coords"></div>
+        <div class="location-image" id="panel-image">
+            <img src="" alt="" id="panel-image-src">
+            <div class="location-image-overlay">
+                <span class="location-image-caption" id="panel-image-caption"></span>
+            </div>
+        </div>
+        <div class="location-panel-section">
+            <div class="location-panel-section-title">Overview</div>
+            <div class="location-panel-content" id="panel-overview"></div>
+        </div>
+        <div class="location-panel-section">
+            <div class="location-panel-section-title">Statistics</div>
+            <div class="location-stats" id="panel-stats"></div>
+        </div>
+        <div class="location-panel-section">
+            <div class="location-panel-section-title">Quick Facts</div>
+            <div class="location-panel-content" id="panel-facts"></div>
+        </div>
+    </div>
+
+    <!-- Marker tooltip -->
+    <div class="marker-tooltip" id="marker-tooltip"></div>
+
+    <!-- Scroll content -->
+    <div class="scroll-content">
+        <!-- Section 1: Hero -->
+        <section class="section" data-section="0">
+            <div class="section-content section-center">
+                <h1>Interactive 3D Globe</h1>
+                <p>Click markers to explore • Drag to rotate</p>
+            </div>
+        </section>
+
+        <!-- Section 2: Features -->
+        <section class="section" data-section="1">
+            <div class="section-content section-left">
+                <h2>Global Reach</h2>
+                <p>Connect with <span class="highlight">195 countries</span> across <span class="highlight">6 continents</span>. Click on any red marker to zoom in and explore detailed location data.</p>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <span class="stat-value" data-count="195">0</span>
+                        <span class="stat-label">Countries</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-value" data-count="7.9">0</span>
+                        <span class="stat-label">Billion People</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-value" data-count="24">0</span>
+                        <span class="stat-label">Time Zones</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-value" data-count="100">0</span>
+                        <span class="stat-label">% Coverage</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 3: Locations -->
+        <section class="section" data-section="2">
+            <div class="section-content section-right">
+                <h2>Featured Cities</h2>
+                <p>Click on markers or list items to explore. Each location has unique data and insights.</p>
+                <ul class="location-list">
+                    <li class="location-item" onclick="focusOnLocation(0)">
+                        <div class="location-dot"></div>
+                        <div class="location-info">
+                            <div class="location-name">New Delhi, India</div>
+                            <div class="location-coords">28.61°N, 77.20°E</div>
+                        </div>
+                    </li>
+                    <li class="location-item" onclick="focusOnLocation(1)">
+                        <div class="location-dot"></div>
+                        <div class="location-info">
+                            <div class="location-name">New York, USA</div>
+                            <div class="location-coords">40.71°N, 74.00°W</div>
+                        </div>
+                    </li>
+                    <li class="location-item" onclick="focusOnLocation(2)">
+                        <div class="location-dot"></div>
+                        <div class="location-info">
+                            <div class="location-name">London, UK</div>
+                            <div class="location-coords">51.50°N, 0.12°W</div>
+                        </div>
+                    </li>
+                    <li class="location-item" onclick="focusOnLocation(3)">
+                        <div class="location-dot"></div>
+                        <div class="location-info">
+                            <div class="location-name">Tokyo, Japan</div>
+                            <div class="location-coords">35.67°N, 139.65°E</div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Section 4: Technology -->
+        <section class="section" data-section="3">
+            <div class="section-content section-left">
+                <h2>Technology</h2>
+                <p>Built with cutting-edge web technologies for maximum performance and visual fidelity.</p>
+                <ul class="location-list">
+                    <li class="location-item">
+                        <div class="location-dot" style="background: #4fc3f7;"></div>
+                        <div class="location-info">
+                            <div class="location-name">Three.js</div>
+                            <div class="location-coords">WebGL 3D Graphics</div>
+                        </div>
+                    </li>
+                    <li class="location-item">
+                        <div class="location-dot" style="background: #81c784;"></div>
+                        <div class="location-info">
+                            <div class="location-name">Anime.js</div>
+                            <div class="location-coords">Smooth Animations</div>
+                        </div>
+                    </li>
+                    <li class="location-item">
+                        <div class="location-dot" style="background: #ffb74d;"></div>
+                        <div class="location-info">
+                            <div class="location-name">NASA Earth Data</div>
+                            <div class="location-coords">Blue Marble Textures</div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Section 5: CTA -->
+        <section class="section" data-section="4">
+            <div class="section-content section-center">
+                <h2>Ready to Explore?</h2>
+                <p>Click on any red marker to zoom in and discover detailed information about each location.</p>
+                
+                <!-- Quick Zoom Box -->
+                <div class="zoom-box">
+                    <h3 class="zoom-box-title">Quick Zoom to City</h3>
+                    <div class="zoom-box-grid">
+                        <button class="zoom-city-btn" onclick="focusOnLocation(0)">
+                            <div class="zoom-city-dot"></div>
+                            <span class="zoom-city-name">New Delhi</span>
+                            <span class="zoom-city-country">India</span>
+                        </button>
+                        <button class="zoom-city-btn" onclick="focusOnLocation(1)">
+                            <div class="zoom-city-dot"></div>
+                            <span class="zoom-city-name">New York</span>
+                            <span class="zoom-city-country">USA</span>
+                        </button>
+                        <button class="zoom-city-btn" onclick="focusOnLocation(2)">
+                            <div class="zoom-city-dot"></div>
+                            <span class="zoom-city-name">London</span>
+                            <span class="zoom-city-country">UK</span>
+                        </button>
+                        <button class="zoom-city-btn" onclick="focusOnLocation(3)">
+                            <div class="zoom-city-dot"></div>
+                            <span class="zoom-city-name">Tokyo</span>
+                            <span class="zoom-city-country">Japan</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="controls" style="position: relative; transform: none; margin-top: 2rem;">
+                    <button class="btn" onclick="resetView()">Reset View</button>
+                    <button class="btn" onclick="toggleAutoRotate()">Auto Rotate</button>
+                    <button class="btn" onclick="addRandomMarker()">Add Marker</button>
+                    <button class="btn" onclick="pulseGlobe()">Pulse Effect</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Scroll indicator -->
+    <div class="scroll-indicator" id="scroll-indicator">
+        <span class="scroll-text">Scroll to explore</span>
+        <div class="scroll-arrow"></div>
+    </div>
+
+    <!-- Info panel -->
+    <div class="info-panel" id="info-panel">
+        <h3>Controls</h3>
+        <p>Left click + drag: Rotate<br>
+        Right click + drag: Pan<br>
+        Scroll: Zoom in/out<br>
+        Click markers: Explore location</p>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    
+    <script>
+        // ==================== Location Data ====================
+        const locationData = [
+            {
+                name: 'New Delhi',
+                country: 'India',
+                lat: 28.6139,
+                lon: 77.2090,
+                coords: '28.61°N, 77.20°E',
+                image: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?w=800',
+                imageCaption: 'India Gate, New Delhi',
+                overview: 'New Delhi is the capital of India and a union territory of the National Capital Territory of Delhi. It is the seat of all three branches of the Government of India and hosts important national institutions.',
+                stats: [
+                    { value: '32.9M', label: 'Metro Population' },
+                    { value: '1,484 km²', label: 'Area' },
+                    { value: '216m', label: 'Elevation' },
+                    { value: 'UTC+5:30', label: 'Timezone' }
+                ],
+                facts: '• Founded in 1911 during the Delhi Durbar\n• Designed by British architects Edwin Lutyens and Herbert Baker\n• Home to 3 UNESCO World Heritage Sites\n• Known as the "City of Rallies"'
+            },
+            {
+                name: 'New York',
+                country: 'USA',
+                lat: 40.7128,
+                lon: -74.0060,
+                coords: '40.71°N, 74.00°W',
+                image: 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=800',
+                imageCaption: 'Manhattan Skyline, New York City',
+                overview: 'New York City is the most populous city in the United States. A global power city, NYC is a leading center for finance, culture, technology, entertainment, and media.',
+                stats: [
+                    { value: '8.3M', label: 'City Population' },
+                    { value: '783.8 km²', label: 'Area' },
+                    { value: '10m', label: 'Elevation' },
+                    { value: 'UTC-5:00', label: 'Timezone' }
+                ],
+                facts: '• Originally called New Amsterdam\n• Statue of Liberty gifted by France in 1886\n• Home to 800+ languages\n• The subway system runs 24/7'
+            },
+            {
+                name: 'London',
+                country: 'United Kingdom',
+                lat: 51.5074,
+                lon: -0.1278,
+                coords: '51.50°N, 0.12°W',
+                image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=800',
+                imageCaption: 'Big Ben and Westminster, London',
+                overview: 'London is the capital and largest city of England and the United Kingdom. A leading global city, London is known for its finance, arts, commerce, education, and tourism.',
+                stats: [
+                    { value: '9.0M', label: 'City Population' },
+                    { value: '1,572 km²', label: 'Area' },
+                    { value: '11m', label: 'Elevation' },
+                    { value: 'UTC+0:00', label: 'Timezone' }
+                ],
+                facts: '• Founded by Romans as Londinium in 43 AD\n• Home to 4 UNESCO World Heritage Sites\n• The London Underground is the oldest metro system\n• Over 170 museums in the city'
+            },
+            {
+                name: 'Tokyo',
+                country: 'Japan',
+                lat: 35.6762,
+                lon: 139.6503,
+                coords: '35.67°N, 139.65°E',
+                image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800',
+                imageCaption: 'Tokyo Skytree and Cityscape',
+                overview: 'Tokyo is the capital and most populous prefecture of Japan. The Greater Tokyo Area is the most populous metropolitan area in the world, with over 37 million residents.',
+                stats: [
+                    { value: '37.4M', label: 'Metro Population' },
+                    { value: '2,194 km²', label: 'Area' },
+                    { value: '40m', label: 'Elevation' },
+                    { value: 'UTC+9:00', label: 'Timezone' }
+                ],
+                facts: '• Originally a fishing village called Edo\n• Hosted the Olympics twice (1964, 2020)\n• World\'s busiest pedestrian crossing at Shibuya\n• Over 160,000 restaurants, 223 Michelin stars'
+            }
+        ];
+
+        // ==================== Three.js Globe Setup ====================
+        const container = document.getElementById('globe-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+        camera.position.z = 3.5;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(600, 600);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        const globeGroup = new THREE.Group();
+        scene.add(globeGroup);
+
+        // Texture loader
+        const loadingManager = new THREE.LoadingManager();
+        
+        loadingManager.onLoad = () => {
+            const loadingOverlay = document.getElementById('loading-overlay');
+            loadingOverlay.classList.add('hidden');
+        };
+
+        const texturedLoader = new THREE.TextureLoader(loadingManager);
+
+        // Earth textures
+        const earthTextures = {
+            color: texturedLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_atmos_2048.jpg'),
+            normal: texturedLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_normal_2048.jpg'),
+            specular: texturedLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_specular_2048.jpg'),
+            clouds: texturedLoader.load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/planets/earth_clouds_1024.png')
+        };
+
+        // Globe geometry
+        const globeGeometry = new THREE.SphereGeometry(1, 64, 64);
+        
+        const globeMaterial = new THREE.MeshPhongMaterial({
+            map: earthTextures.color,
+            normalMap: earthTextures.normal,
+            specularMap: earthTextures.specular,
+            specular: new THREE.Color(0x333333),
+            shininess: 15
+        });
+
+        const globe = new THREE.Mesh(globeGeometry, globeMaterial);
+        globeGroup.add(globe);
+
+        // Cloud layer
+        const cloudGeometry = new THREE.SphereGeometry(1.02, 64, 64);
+        const cloudMaterial = new THREE.MeshPhongMaterial({
+            map: earthTextures.clouds,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide
+        });
+        const clouds = new THREE.Mesh(cloudGeometry, cloudMaterial);
+        globeGroup.add(clouds);
+
+        // Atmosphere glow
+        const atmosphereGeometry = new THREE.SphereGeometry(1.05, 64, 64);
+        const atmosphereMaterial = new THREE.ShaderMaterial({
+            vertexShader: `
+                varying vec3 vNormal;
+                void main() {
+                    vNormal = normalize(normalMatrix * normal);
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `,
+            fragmentShader: `
+                varying vec3 vNormal;
+                void main() {
+                    float intensity = pow(0.7 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.0);
+                    gl_FragColor = vec4(0.3, 0.6, 0.9, intensity * 0.5);
+                }
+            `,
+            blending: THREE.AdditiveBlending,
+            side: THREE.BackSide,
+            transparent: true
+        });
+        const atmosphere = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
+        scene.add(atmosphere);
+
+        // Markers and interaction
+        const markers = [];
+        const markerGeometry = new THREE.SphereGeometry(0.03, 16, 16);
+        const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xff4444 });
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function latLonToVector3(lat, lon, radius) {
+            const phi = (90 - lat) * (Math.PI / 180);
+            const theta = (lon + 180) * (Math.PI / 180);
+            
+            const x = -radius * Math.sin(phi) * Math.cos(theta);
+            const y = radius * Math.cos(phi);
+            const z = radius * Math.sin(phi) * Math.sin(theta);
+            
+            return new THREE.Vector3(x, y, z);
+        }
+
+        function addMarker(lat, lon, label = '', index = -1) {
+            const position = latLonToVector3(lat, lon, 1.05);
+            
+            const marker = new THREE.Mesh(markerGeometry, markerMaterial.clone());
+            marker.position.copy(position);
+            marker.userData = { lat, lon, label, index, isMarker: true };
+            globeGroup.add(marker);
+            markers.push({ mesh: marker, lat, lon, label, index });
+            
+            // Create marker ring
+            const ringGeometry = new THREE.RingGeometry(0.04, 0.06, 32);
+            const ringMaterial = new THREE.MeshBasicMaterial({ 
+                color: 0xff4444, 
+                transparent: true, 
+                opacity: 0.6,
+                side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(ringGeometry, ringMaterial);
+            ring.position.copy(position);
+            ring.lookAt(new THREE.Vector3(0, 0, 0));
+            ring.userData = { isMarker: true };
+            globeGroup.add(ring);
+            
+            // Animate marker appearance
+            anime({
+                targets: marker.scale,
+                x: [0, 1],
+                y: [0, 1],
+                z: [0, 1],
+                duration: 500,
+                easing: 'easeOutElastic(1, .8)'
+            });
+
+            // Animate ring pulse
+            anime({
+                targets: ring.scale,
+                x: [1, 1.5, 1],
+                y: [1, 1.5, 1],
+                opacity: [0.6, 0.2, 0.6],
+                duration: 2000,
+                easing: 'easeInOutQuad',
+                loop: true
+            });
+            
+            return marker;
+        }
+
+        // Add markers for each location
+        locationData.forEach((loc, index) => {
+            addMarker(loc.lat, loc.lon, loc.name, index);
+        });
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        directionalLight.position.set(5, 3, 5);
+        scene.add(directionalLight);
+
+        // Mouse interaction
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let autoRotate = true;
+        let isLocationView = false;
+
+        container.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            autoRotate = false;
+        });
+
+        container.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const deltaMove = {
+                x: e.offsetX - previousMousePosition.x,
+                y: e.offsetY - previousMousePosition.y
+            };
+            globeGroup.rotation.y += deltaMove.x * 0.005;
+            globeGroup.rotation.x += deltaMove.y * 0.005;
+            previousMousePosition = { x: e.offsetX, y: e.offsetY };
+        });
+
+        container.addEventListener('mouseup', () => { isDragging = false; });
+        container.addEventListener('mouseleave', () => { isDragging = false; });
+
+        container.addEventListener('wheel', (e) => {
+            if (isLocationView) return; // Disable zoom in location view
+            e.preventDefault();
+            camera.position.z += e.deltaY * 0.002;
+            camera.position.z = Math.max(2, Math.min(6, camera.position.z));
+        }, { passive: false });
+
+        // Raycasting for marker clicks
+        function getMousePosition(event) {
+            const rect = container.getBoundingClientRect();
+            return {
+                x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+                y: -((event.clientY - rect.top) / rect.height) * 2 + 1
+            };
+        }
+
+        container.addEventListener('click', (event) => {
+            const mousePos = getMousePosition(event);
+            mouse.set(mousePos.x, mousePos.y);
+            
+            raycaster.setFromCamera(mouse, camera);
+            
+            // Check intersections with markers
+            const markerMeshes = markers.map(m => m.mesh);
+            const intersects = raycaster.intersectObjects(markerMeshes);
+            
+            if (intersects.length > 0) {
+                const clickedMarker = intersects[0].object;
+                if (clickedMarker.userData.isMarker && clickedMarker.userData.index >= 0) {
+                    const index = clickedMarker.userData.index;
+                    focusOnLocation(index);
+                }
+            }
+        });
+
+        // Marker hover tooltip
+        const tooltip = document.getElementById('marker-tooltip');
+        container.addEventListener('mousemove', (event) => {
+            const mousePos = getMousePosition(event);
+            mouse.set(mousePos.x, mousePos.y);
+            
+            raycaster.setFromCamera(mouse, camera);
+            const markerMeshes = markers.map(m => m.mesh);
+            const intersects = raycaster.intersectObjects(markerMeshes);
+            
+            if (intersects.length > 0 && intersects[0].object.userData.label) {
+                tooltip.textContent = intersects[0].object.userData.label;
+                tooltip.classList.add('visible');
+                tooltip.style.left = (event.clientX + 15) + 'px';
+                tooltip.style.top = (event.clientY - 15) + 'px';
+                container.style.cursor = 'pointer';
+            } else {
+                tooltip.classList.remove('visible');
+                container.style.cursor = isDragging ? 'grabbing' : 'grab';
+            }
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (autoRotate && !isDragging && !isLocationView) {
+                globeGroup.rotation.y += 0.001;
+                clouds.rotation.y += 0.0005;
+            }
+            
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // ==================== Location View Functions ====================
+        let currentLocationIndex = -1;
+        let previousCameraZ = 3.5;
+        let previousGlobeRotation = { x: 0, y: 0 };
+
+        function focusOnLocation(index) {
+            if (index < 0 || index >= locationData.length) return;
+            
+            currentLocationIndex = index;
+            const location = locationData[index];
+            
+            isLocationView = true;
+            autoRotate = false;
+            
+            // Hide UI elements
+            document.getElementById('info-panel').classList.add('hidden');
+            document.getElementById('scroll-indicator').classList.add('hidden');
+            document.getElementById('zoom-indicator').classList.add('visible');
+            
+            // Store previous state
+            previousCameraZ = camera.position.z;
+            previousGlobeRotation = { 
+                x: globeGroup.rotation.x, 
+                y: globeGroup.rotation.y 
+            };
+            
+            // Calculate target rotation to face the location
+            const targetLon = location.lon;
+            const targetLat = location.lat;
+            
+            // Convert to rotation angles
+            const targetRotationY = -(targetLon + 180) * (Math.PI / 180) - Math.PI / 2;
+            const targetRotationX = -targetLat * (Math.PI / 180);
+            
+            // Animate globe rotation
+            anime({
+                targets: globeGroup.rotation,
+                x: targetRotationX,
+                y: targetRotationY,
+                duration: 2000,
+                easing: 'easeInOutCubic'
+            });
+            
+            // Zoom in camera
+            anime({
+                targets: camera.position,
+                z: 1.8,
+                duration: 2000,
+                easing: 'easeInOutCubic',
+                delay: 500
+            });
+            
+            // Pulse effect on markers
+            markers.forEach((m, i) => {
+                if (i === index) {
+                    anime({
+                        targets: m.mesh.scale,
+                        x: [1, 1.5, 1],
+                        y: [1, 1.5, 1],
+                        z: [1, 1.5, 1],
+                        duration: 600,
+                        easing: 'easeOutElastic(1, .8)'
+                    });
+                }
+            });
+            
+            // Show location panel after rotation
+            setTimeout(() => {
+                showLocationPanel(location);
+            }, 1500);
+        }
+
+        function showLocationPanel(location) {
+            const panel = document.getElementById('location-panel');
+            
+            // Populate panel
+            document.getElementById('panel-name').textContent = location.name;
+            document.getElementById('panel-coords').textContent = location.coords;
+            document.getElementById('panel-image-src').src = location.image;
+            document.getElementById('panel-image-caption').textContent = location.imageCaption;
+            document.getElementById('panel-overview').textContent = location.overview;
+            document.getElementById('panel-facts').textContent = location.facts;
+            
+            // Populate stats
+            const statsContainer = document.getElementById('panel-stats');
+            statsContainer.innerHTML = '';
+            location.stats.forEach((stat, i) => {
+                const statEl = document.createElement('div');
+                statEl.className = 'location-stat';
+                statEl.innerHTML = `
+                    <span class="location-stat-value">${stat.value}</span>
+                    <span class="location-stat-label">${stat.label}</span>
+                `;
+                statsContainer.appendChild(statEl);
+                
+                // Animate stat appearance
+                anime({
+                    targets: statEl,
+                    opacity: [0, 1],
+                    translateY: [20, 0],
+                    duration: 400,
+                    delay: 300 + i * 100,
+                    easing: 'easeOutCubic'
+                });
+            });
+            
+            // Show panel
+            panel.classList.add('active');
+            
+            // Animate panel entrance
+            anime({
+                targets: panel,
+                translateX: [100, 0],
+                opacity: [0.5, 1],
+                duration: 500,
+                easing: 'easeOutCubic'
+            });
+        }
+
+        function closeLocationPanel() {
+            const panel = document.getElementById('location-panel');
+            panel.classList.remove('active');
+            
+            anime({
+                targets: panel,
+                translateX: [0, 100],
+                opacity: [1, 0.5],
+                duration: 300,
+                easing: 'easeInCubic'
+            });
+        }
+
+        function exitLocationView() {
+            closeLocationPanel();
+            
+            isLocationView = false;
+            currentLocationIndex = -1;
+            
+            // Show UI elements
+            document.getElementById('info-panel').classList.remove('hidden');
+            document.getElementById('zoom-indicator').classList.remove('visible');
+            
+            // Animate camera back
+            anime({
+                targets: camera.position,
+                z: previousCameraZ,
+                duration: 1500,
+                easing: 'easeInOutCubic'
+            });
+            
+            // Optionally restore previous rotation
+            // anime({
+            //     targets: globeGroup.rotation,
+            //     x: previousGlobeRotation.x,
+            //     y: previousGlobeRotation.y,
+            //     duration: 1500,
+            //     easing: 'easeInOutCubic'
+            // });
+            
+            autoRotate = true;
+        }
+
+        // Control functions
+        function resetView() {
+            exitLocationView();
+            anime({
+                targets: camera.position,
+                z: 3.5,
+                duration: 1000,
+                easing: 'easeInOutQuad'
+            });
+            anime({
+                targets: globeGroup.rotation,
+                x: 0,
+                y: 0,
+                duration: 1000,
+                easing: 'easeInOutQuad'
+            });
+            autoRotate = true;
+        }
+
+        function toggleAutoRotate() {
+            autoRotate = !autoRotate;
+        }
+
+        function addRandomMarker() {
+            const lat = (Math.random() - 0.5) * 160;
+            const lon = (Math.random() - 0.5) * 360;
+            addMarker(lat, lon, 'Custom Location', -1);
+        }
+
+        function pulseGlobe() {
+            anime({
+                targets: globe.scale,
+                x: [1, 1.15, 1],
+                y: [1, 1.15, 1],
+                z: [1, 1.15, 1],
+                duration: 800,
+                easing: 'easeInOutQuad'
+            });
+            anime({
+                targets: clouds.scale,
+                x: [1.02, 1.17, 1.02],
+                y: [1.02, 1.17, 1.02],
+                z: [1.02, 1.17, 1.02],
+                duration: 800,
+                easing: 'easeInOutQuad'
+            });
+        }
+
+        // ==================== Starfield ====================
+        function createStars() {
+            const starsContainer = document.getElementById('stars');
+            for (let i = 0; i < 150; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+        createStars();
+
+        // ==================== Navigation Dots ====================
+        const sections = document.querySelectorAll('.section');
+        const navDots = document.getElementById('nav-dots');
+        
+        sections.forEach((_, index) => {
+            const dot = document.createElement('div');
+            dot.className = 'nav-dot' + (index === 0 ? ' active' : '');
+            dot.addEventListener('click', () => {
+                if (isLocationView) exitLocationView();
+                anime({
+                    targets: document.documentElement,
+                    scrollTop: index * window.innerHeight,
+                    duration: 1000,
+                    easing: 'easeInOutQuad'
+                });
+            });
+            navDots.appendChild(dot);
+        });
+
+        // ==================== Scroll-based Animations ====================
+        let currentSection = 0;
+        const totalSections = sections.length;
+
+        function updateScrollProgress() {
+            const scrollTop = window.scrollY;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            const progress = (scrollTop / docHeight) * 100;
+            document.getElementById('scroll-progress').style.width = progress + '%';
+        }
+
+        function updateGlobeOnScroll() {
+            if (isLocationView) return;
+            
+            const scrollTop = window.scrollY;
+            const windowHeight = window.innerHeight;
+            const scrollFraction = scrollTop / (document.documentElement.scrollHeight - windowHeight);
+            
+            const targetRotationY = scrollFraction * Math.PI * 2;
+            const targetRotationX = Math.sin(scrollFraction * Math.PI) * 0.3;
+            
+            if (!isDragging && autoRotate) {
+                globeGroup.rotation.y = THREE.MathUtils.lerp(globeGroup.rotation.y, targetRotationY, 0.05);
+                globeGroup.rotation.x = THREE.MathUtils.lerp(globeGroup.rotation.x, targetRotationX, 0.05);
+            }
+        }
+
+        function animateSectionContent(index) {
+            const section = sections[index];
+            const content = section.querySelector('.section-content');
+            
+            if (!content) return;
+            
+            anime.remove(content);
+            anime({
+                targets: content,
+                opacity: [0, 1],
+                translateY: [50, 0],
+                duration: 800,
+                easing: 'easeOutCubic',
+                delay: 200
+            });
+            
+            if (index === 1) {
+                const statCards = section.querySelectorAll('.stat-card');
+                statCards.forEach((card, i) => {
+                    anime({
+                        targets: card,
+                        opacity: [0, 1],
+                        scale: [0.9, 1],
+                        duration: 600,
+                        easing: 'easeOutCubic',
+                        delay: 400 + i * 100
+                    });
+                    
+                    const statValue = card.querySelector('.stat-value');
+                    if (statValue) {
+                        const targetValue = parseFloat(statValue.dataset.count);
+                        anime({
+                            targets: { value: 0 },
+                            value: targetValue,
+                            duration: 1500,
+                            easing: 'easeOutExpo',
+                            delay: 500 + i * 100,
+                            update: function(anim) {
+                                statValue.textContent = targetValue % 1 === 0 
+                                    ? Math.round(anim.animations[0].currentValue)
+                                    : anim.animations[0].currentValue.toFixed(1);
+                            }
+                        });
+                    }
+                });
+            }
+            
+            if (index === 2 || index === 3) {
+                const locationItems = section.querySelectorAll('.location-item');
+                locationItems.forEach((item, i) => {
+                    anime({
+                        targets: item,
+                        opacity: [0, 1],
+                        translateX: [-30, 0],
+                        duration: 500,
+                        easing: 'easeOutCubic',
+                        delay: 300 + i * 150
+                    });
+                });
+            }
+            
+            if (index === 4) {
+                // Zoom box animation
+                const zoomBox = section.querySelector('.zoom-box');
+                if (zoomBox) {
+                    anime({
+                        targets: zoomBox,
+                        opacity: [0, 1],
+                        translateY: [30, 0],
+                        duration: 800,
+                        easing: 'easeOutCubic',
+                        delay: 400
+                    });
+                    
+                    // Animate city buttons
+                    const cityBtns = section.querySelectorAll('.zoom-city-btn');
+                    cityBtns.forEach((btn, i) => {
+                        anime({
+                            targets: btn,
+                            opacity: [0, 1],
+                            scale: [0.8, 1],
+                            duration: 500,
+                            easing: 'easeOutCubic',
+                            delay: 600 + i * 100
+                        });
+                    });
+                }
+            }
+        }
+
+        function updateNavDots(index) {
+            const dots = document.querySelectorAll('.nav-dot');
+            dots.forEach((dot, i) => {
+                dot.classList.toggle('active', i === index);
+            });
+        }
+
+        let scrollTimeout;
+        window.addEventListener('scroll', () => {
+            clearTimeout(scrollTimeout);
+            
+            updateScrollProgress();
+            updateGlobeOnScroll();
+            
+            const scrollIndicator = document.getElementById('scroll-indicator');
+            if (window.scrollY > 100) {
+                scrollIndicator.classList.add('hidden');
+            } else {
+                scrollIndicator.classList.remove('hidden');
+            }
+            
+            scrollTimeout = setTimeout(() => {
+                const scrollTop = window.scrollY;
+                const newSection = Math.round(scrollTop / window.innerHeight);
+                
+                if (newSection !== currentSection && newSection >= 0 && newSection < totalSections) {
+                    currentSection = newSection;
+                    animateSectionContent(currentSection);
+                    updateNavDots(currentSection);
+                }
+            }, 100);
+        });
+
+        // Initial animation
+        window.addEventListener('load', () => {
+            const heroContent = document.querySelector('[data-section="0"] .section-content');
+            anime({
+                targets: heroContent,
+                opacity: [0, 1],
+                translateY: [50, 0],
+                duration: 1000,
+                easing: 'easeOutCubic',
+                delay: 500
+            });
+            
+            anime({
+                targets: 'h1',
+                backgroundPosition: ['0% center', '200% center'],
+                duration: 3000,
+                easing: 'linear',
+                loop: true
+            });
+        });
+
+        // Responsive resize
+        window.addEventListener('resize', () => {
+            const size = Math.min(window.innerWidth - 64, 600);
+            container.style.width = size + 'px';
+            container.style.height = size + 'px';
+            renderer.setSize(size, size);
+            camera.aspect = 1;
+            camera.updateProjectionMatrix();
+        });
+    </script>
+</body>
+</html>
